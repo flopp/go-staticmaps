@@ -2,6 +2,7 @@ package sm
 
 import (
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/golang/geo/s2"
@@ -48,5 +49,37 @@ func TestRenderEverything(t *testing.T) {
 
 	if img.Bounds().Dx() != width || img.Bounds().Dy() != height {
 		t.Errorf("unexpected image size: %d x %d; expected %d x %d", img.Bounds().Dx(), img.Bounds().Dy(), width, height)
+	}
+}
+
+func TestTransformerUsesCroppedPixels(t *testing.T) {
+	center := s2.LatLngFromDegrees(37.8749, -122.4194)
+	for _, size := range [][2]int{{800, 600}, {801, 601}} {
+		width, height := size[0], size[1]
+		ctx := NewContext()
+		ctx.SetSize(width, height)
+		ctx.SetCenter(center)
+		ctx.SetZoom(12)
+		ctx.SetTileProvider(NewTileProviderNone())
+
+		tr, err := ctx.Transformer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cx, cy := float64(width/2), float64(height/2)
+		if got := tr.XYToLatLng(cx, cy); !got.ApproxEqual(center) {
+			t.Errorf("size %v: center pixel maps to %v, want %v", size, got, center)
+		}
+		if x, y := tr.LatLngToXY(center); x != cx || y != cy {
+			t.Errorf("size %v: center at (%v, %v), want (%v, %v)", size, x, y, cx, cy)
+		}
+
+		// Both sides of the cropped image must stay in the same world copy.
+		for _, x := range []float64{0.5, float64(width) - 0.5} {
+			got, _ := tr.LatLngToXY(tr.XYToLatLng(x, cy))
+			if math.Abs(got-x) > 1e-6 {
+				t.Errorf("size %v: x=%v round-tripped to %v", size, x, got)
+			}
+		}
 	}
 }
