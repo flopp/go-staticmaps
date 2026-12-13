@@ -406,14 +406,21 @@ type Transformer struct {
 	proj               s2.Projection
 }
 
-// Transformer returns an initialized Transformer instance.
+// Transformer converts between geographic coordinates and pixels in the
+// cropped image returned by Render. For the full tile image, use the
+// transformer returned by RenderWithTransformer.
 func (m *Context) Transformer() (*Transformer, error) {
 	zoom, center, err := m.determineZoomCenter()
 	if err != nil {
 		return nil, err
 	}
 
-	return newTransformer(m.width, m.height, zoom, center, m.tileProvider.TileSize), nil
+	t := newTransformer(m.width, m.height, zoom, center, m.tileProvider.TileSize)
+	// Render crops around the center pixel using integer division. Shift
+	// the horizontal wrapping interval into the same coordinate system.
+	t.pCenterX, t.pCenterY = m.width/2, m.height/2
+	t.pMinX, t.pMaxX = 0, m.width
+	return t, nil
 }
 
 func newTransformer(width int, height int, zoom int, llCenter s2.LatLng, tileSize int) *Transformer {
